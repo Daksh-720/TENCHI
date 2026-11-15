@@ -62,15 +62,23 @@ public class ClipService {
     }
 
     private String resolveShareCode(String candidateCode){
-        if(candidateCode != null && candidateCode.matches("^[a-zA-Z0-9]{6}$") && clipRepository.findByShareCode(candidateCode).isEmpty()){
+    if (candidateCode != null && candidateCode.matches("^[a-zA-Z0-9]{6}$")) {
+        var existing = clipRepository.findByShareCode(candidateCode);
+        if (existing.isEmpty()) {
             return candidateCode;
         }
-        String shareCode;
-        do{
-            shareCode = codeGenerator.generate();
-        }while(clipRepository.findByShareCode(shareCode).isPresent());
-        return shareCode;
+        Clip oldClip = existing.get();
+        if (oldClip.getFiles() == null || oldClip.getFiles().isEmpty() || oldClip.getContent() == null) {
+            clipRepository.delete(oldClip);
+            return candidateCode;
+        }
     }
+    String shareCode;
+    do{
+        shareCode = codeGenerator.generate();
+    }while(clipRepository.findByShareCode(shareCode).isPresent());
+    return shareCode;
+}
 
     public List<Clip> getAllClips(){
     return clipRepository.findByExpiresAtAfter(LocalDateTime.now());
