@@ -14,18 +14,19 @@ jobs:
           BACKEND_HEALTH_URL: ${{ secrets.BACKEND_HEALTH_URL || secrets.BACKEND_URL }}
         run: |
           if [ -z "$BACKEND_HEALTH_URL" ]; then
-            echo "::warning::BACKEND_HEALTH_URL secret is not set. Please add BACKEND_HEALTH_URL in repo Secrets."
-            exit 0
+            echo "::error::BACKEND_HEALTH_URL secret is not set. Add BACKEND_HEALTH_URL (or BACKEND_URL) in repo Secrets."
+            exit 1
           fi
           # Ensure /health endpoint is targeted if only base URL provided
           URL="$BACKEND_HEALTH_URL"
           if [[ "$URL" != *"/health" ]]; then
             URL="${URL%/}/health"
           fi
-          response=$(curl -s -o /dev/null -w "%{http_code}" "$URL")
+          response=$(curl -sS --connect-timeout 15 --max-time 120 -o /dev/null -w "%{http_code}" "$URL" || true)
           echo "Health check status code: $response"
-          if [ "$response" -eq 200 ]; then
+          if [ "$response" = "200" ]; then
             echo "Backend is awake and healthy!"
           else
-            echo "Ping returned $response"
+            echo "::error::Ping failed with status $response"
+            exit 1
           fi
