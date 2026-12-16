@@ -10,5 +10,5 @@ COPY src ./src
 
 RUN ./mvnw clean package -DskipTests
 EXPOSE 8080
-ENTRYPOINT ["sh", "-c", "java -jar target/*.jar"]
+ENTRYPOINT ["sh", "-c", "java -XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom -jar target/*.jar"]
 

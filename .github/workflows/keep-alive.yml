@@ -2,12 +2,17 @@ name: Keep Backend Alive
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
+
+concurrency:
+  group: keep-backend-alive
+  cancel-in-progress: true
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Ping Backend
         env:
@@ -17,16 +22,25 @@ jobs:
             echo "::error::BACKEND_HEALTH_URL secret is not set. Add BACKEND_HEALTH_URL (or BACKEND_URL) in repo Secrets."
             exit 1
           fi
+
           # Ensure /health endpoint is targeted if only base URL provided
           URL="$BACKEND_HEALTH_URL"
           if [[ "$URL" != *"/health" ]]; then
             URL="${URL%/}/health"
           fi
-          response=$(curl -sS --connect-timeout 15 --max-time 120 -o /dev/null -w "%{http_code}" "$URL" || true)
-          echo "Health check status code: $response"
-          if [ "$response" = "200" ]; then
-            echo "Backend is awake and healthy!"
-          else
-            echo "::error::Ping failed with status $response"
-            exit 1
-          fi
+
+          # Retry up to 4 times so Render cold starts (~80-90s) wake up smoothly
+          for attempt in 1 2 3 4; do
+            response=$(curl -sS --connect-timeout 15 --max-time 45 -o /dev/null -w "%{http_code}" "$URL" || true)
+            echo "Attempt $attempt - Health check status code: $response"
+            if [ "$response" = "200" ]; then
+              echo "Backend is awake and healthy!"
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              sleep 10
+            fi
+          done
+
+          echo "::error::Backend health check failed after 4 attempts (last status: $response)"
+          exit 1
